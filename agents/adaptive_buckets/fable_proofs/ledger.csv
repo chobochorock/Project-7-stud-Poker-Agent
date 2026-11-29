@@ -1,3 +1,5 @@
 time,run,call,model,effort,input,cache_write,cache_read,output,stop,fallback,seconds,cost_usd
 2026-11-29T16:18:39,results\T00_smoke\20261129-161829,1,claude-fable-5-2,low,4,1045,0,756,end_turn,0,7,0.0407
 2026-11-29T16:45:02,results\T01_prop1_review\20261129-163205,1,claude-fable-5-2,high,16,93735,512820,42106,end_turn,0,774,2.4109
+2026-11-29T22:49:42,results\T02_subgame_expectation\20261129-223208,1,claude-fable-5-2,high,22,187440,873088,86833,end_turn,0,1051,5.5225
+2026-11-29T22:50:13,results\T03_trajectory_bound\20261129-223208,1,claude-fable-5-2,high,18,198331,726841,100936,end_turn,0,1081,6.1663

@@ -3176,7 +3176,7 @@ int bucket_regret(int argc, char** argv) {
 }
 
 // ---- member-regret: member-sample estimate of sum_I psi(r(I)) for an atom-partition snapshot's average policy ------------
-// ./aswiss_stud member-regret --atlas ATLAS --snapshot FILE [--partition aswiss] [--roots 100000] [--members 8]
+// ./aswiss_stud member-regret --atlas ATLAS --snapshot FILE [--partition aswiss|atom|context|history] [--roots 100000] [--members 8]
 //                             [--particles 64] [--seed 2026113001] [--out FILE]
 // Both seats play the snapshot's average policy sigma. NashConv(sigma) <= sum over both seats' information sets I of
 // psi(r(I)), psi(x) = max(0, max_a x_a), r(I, a) = sum_{h in I} pi_{-i}(h) (q(h, a) - q(h)) (the one-iteration CFR bound).
@@ -3198,7 +3198,12 @@ int bucket_regret(int argc, char** argv) {
 //   halved: the exploitability scale, NashConv / 2, ante/hand). Reported for plain and cross; C = the bucket-level
 //   sum_B psi(R_B) of pass 1 on the same scale; S - C estimates the abstraction (hidden) part. Not a guarantee: the
 //   member sample, the particle posterior and the rollouts all add noise; plain and cross bracket it in expectation.
+bool member_history = false;
 struct MemberDraw { std::vector<Card> deck; State state; };
+// the actor's bucket under the snapshot's partition: atom key, or the bucket-history key rebuilt from the hand's history
+uint32_t member_bucket(const Model& model, const State& state, int actor, bool history) {
+    return history ? model.hlookup(model.hkey_replay(state, actor)) : model.lookup(model.atom_key(state, actor));
+}
 struct MemberPool { double visits = 0; std::vector<MemberDraw> draws; };
 double member_pass(const Model& model, State state, int traverser, const std::vector<Card>& deck, std::mt19937_64& rng,
                    std::mt19937_64& res_rng, std::unordered_map<uint32_t, MemberPool>& pools, size_t cap, BucketHalves& halves,
@@ -3206,7 +3211,7 @@ double member_pass(const Model& model, State state, int traverser, const std::ve
     if (state.terminal) return terminal_net_search(state, traverser);
     const int actor = state.actor;
     const uint8_t mask = valid_mask(state, actor);
-    const uint32_t b = model.lookup(model.atom_key(state, actor));
+    const uint32_t b = member_bucket(model, state, actor, member_history);
     const auto avg = model.bucket_policy(b, mask, true);
     if (actor != traverser) {
         step(state, actor, sample_action(avg, mask, rng));
@@ -3241,7 +3246,7 @@ double member_rollout(const Model& model, State state, int traverser, std::mt199
     while (!state.terminal) {
         const int actor = state.actor;
         const uint8_t mask = valid_mask(state, actor);
-        step(state, actor, sample_action(model.bucket_policy(model.lookup(model.atom_key(state, actor)), mask, true), mask, rng));
+        step(state, actor, sample_action(model.bucket_policy(member_bucket(model, state, actor, member_history), mask, true), mask, rng));
     }
     return terminal_net_search(state, traverser);
 }
@@ -3284,13 +3289,13 @@ MemberScore member_score(const Model& model, const MemberDraw& m, int particles,
             if (s.terminal || s.actor != e.actor || s.street != e.street) { ok = false; break; }
             if (e.actor == o) {
                 const uint8_t mk = valid_mask(s, o);
-                w *= model.bucket_policy(model.lookup(model.atom_key(s, o)), mk, true)[e.action];
+                w *= model.bucket_policy(member_bucket(model, s, o, member_history), mk, true)[e.action];
                 if (w <= 0) { ok = false; break; }
             }
             step(s, e.actor, e.action);
         }
         if (!ok || s.terminal || s.actor != i || s.street != h0.street) continue;
-        const auto sig = model.bucket_policy(model.lookup(model.atom_key(s, i)), mask, true);
+        const auto sig = model.bucket_policy(member_bucket(model, s, i, member_history), mask, true);
         std::array<double, A> q{}, g{};
         double node = 0;
         for (int a = 0; a < A; ++a) {
@@ -3336,8 +3341,8 @@ int member_regret(int argc, char** argv) {
                                 {"--members", "8"}, {"--particles", "64"}, {"--seed", "2026113001"}, {"--power-cache", "1000000"},
                                 {"--threads", "1"}, {"--out", ""}});
     const Partition partition = parse_partition(o["--partition"]);
-    if (partition == Partition::History || partition == Partition::PP)
-        throw std::runtime_error("member-regret: atom-keyed partitions only (aswiss, atom, context)");
+    if (partition == Partition::PP) throw std::runtime_error("member-regret: --partition pp is not supported");
+    member_history = partition == Partition::History;
     const auto atlas = load_atlas(o["--atlas"], std::stoull(o["--power-cache"]));
     Model model(partition, atlas.get());
     model.load(o.at("--snapshot"));

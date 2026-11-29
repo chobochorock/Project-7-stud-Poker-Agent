@@ -17,3 +17,6 @@ models/
 /agents/evpa/data/*
 !/agents/evpa/data/pilot_20261017/
 !/agents/evpa/data/smoke_20261017/
+
+# Run outputs made with the literal placeholder name from the usage lines (e.g. ministud_pilot.py OUT_DIR ...)
+OUT_DIR/

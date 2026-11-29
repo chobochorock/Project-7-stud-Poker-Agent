@@ -18,7 +18,7 @@
 | 정리 | ASWISS에서 쓰는 자리 | 결론 | 상태 |
 |---|---|---|---|
 | **Brouwer** (Nash의 사상) | 어떤 분할이든 bucket 반사실 후회가 모두 0인 bucket 프로필이 있는가 | **있다.** 불완전 기억과 absent-mindedness가 있어도 된다(명제 1) | [증명] |
-| Blackwell (접근 가능성, RM)로 대신하기 | 명제 1과 정리 3에 Brouwer가 꼭 필요한가 | 명제 1은 대신할 수 없다. 정수 보수 게임에서도 명제 1의 점이 무리수뿐일 수 있다. 정리 3은 비례 도달 가정 아래 평균 전략판이 있다(1.1절) | [증명] |
+| Blackwell (접근 가능성, RM)로 대신하기 | 명제 1과 정리 3에 Brouwer가 꼭 필요한가 | LP 쌍대·분리 초평면(순서체 논증)만으로는 명제 1의 정확한 점이 나오지 않는다. 후회 동역학의 극한으로 얻을 수 있는지는 모른다. 정리 3은 비례 도달 가정 아래 평균 전략판이 있다(1.1절) | [증명]/[미해결] |
 | **Lebesgue 수 보조정리** (또는 Lipschitz) | 특징 공간에서 칸의 지름을 얼마나 작게 하면 모든 칸이 라벨 일치(숨은 후회 ≤ ε)가 되는가 | 프로필 전체에 걸쳐 균일한 칸 크기 $\delta(\varepsilon)$가 있다(명제 2) | [증명] |
 | Brouwer + Lebesgue + 라벨 항등식 | 작은 ε-추상화가 존재하는가, 몇 개의 bucket이면 되는가 | $\NC\le2L\delta(\lvert\Sigma_1\rvert+\lvert\Sigma_2\rvert)$인 bucket 프로필이 덮개 수만큼의 bucket으로 존재한다(정리 3) | [증명] (가정이 강함) |
 | Poincaré–Miranda, 정육면체 Sperner 보조정리 | 관측 분할의 문턱값 찾기, 라벨이 만나는 점의 존재 | 여러 특징의 문턱을 동시에 찾는 다차원 이분법, 분할 수의 하한 근거 | [스케치] |
@@ -44,7 +44,9 @@ $$r^{\sigma^\star}(B,a)\le0\qquad\text{모든 bucket }B,\ \text{모든 행동 }a
 
 *증명.* Nash(1951)가 Brouwer 고정점 정리로 균형을 보인 방법을 bucket 반사실 후회에 그대로 쓴다.
 1. **공간.** $X=\prod_B\Delta(A_B)$는 콤팩트 볼록 집합이다.
-2. **연속성.** $r^\sigma(B,a)$는 $\sigma$의 다항식이다. 반사실 가치가 도달확률과 행동 확률의 곱의 합이기 때문이다.
+2. **연속성.** $r^\sigma(B,a)$는 $\sigma$의 다항식이다. 노드 합으로 쓰면 바로 보인다.
+   $$r^\sigma(I,a)=\sum_{h\in I}\pi^\sigma_{-i}(h)\Big(u^\sigma_i(ha)-\sum_b\sigma(I,b)\,u^\sigma_i(hb)\Big).$$
+   $\pi_{-i}(h)$와 $u^\sigma_i(\cdot)$는 bucket 표 성분의 다항식이다. (조건부 가치 $q$를 쓰는 꼴 $\pi_{-i}(I)(q-\sum\sigma q)$는 $\pi_{-i}(I)=0$에서 $q$가 정의되지 않으므로 근거로 쓰지 않는다.)
 3. **직교성.** 모든 $\sigma$에서 다음이 성립한다.
    $$\sum_a\sigma(B,a)\,r^\sigma(B,a)=\sum_{I\in B}\Big(\sum_a\sigma(I,a)v_i(\sigma,I,a)-v_i(\sigma,I)\Big)=0.$$
    - $v_i(\sigma,I)=\sum_a\sigma(I,a)v_i(\sigma,I,a)$는 첫 행동으로 나눈 항등식이다.
@@ -64,13 +66,21 @@ $$r^{\sigma^\star}(B,a)\le0\qquad\text{모든 bucket }B,\ \text{모든 행동 }a
   $$\mathrm{NashConv}_G(\sigma^\star)\le\rho_{\mathcal P}(\sigma^\star)+\sum_BH_B^{\sigma^\star}=\sum_BH_B^{\sigma^\star}.$$
   원 게임에서의 오차가 정확히 숨은 후회만으로 묶인다.
 - **이전 노트와의 관계.** `ASWISS_CONVERGENCE_KO.md`의 정리 B3는 "경로 분리 가정 아래 ε = 0인 전략이 항상 존재한다"고 적었다. 명제 1은 같은 종류의 존재를 경로 분리 없이 준다. B3 쪽 문장은 이것으로 바꿀 수 있다.
-- **같은 진술이 이미 있는가.** 같은 진술이 문헌에 있는지는 확인하지 않았다.
+- **같은 진술이 이미 있는가.** 같은 진술은 아직 찾지 못했다. 다만 존재 논증 자체는 고전적이다(T01 검토가 지적, 2026-11-29).
+  - 명제 1은 Gale–Nikaido–Debreu 보조정리의 단체 곱 판이다. 그 보조정리는 "단체 위 연속 함수 $z$가 $p\cdot z(p)\le0$이면 $z(p^\star)\le0$인 $p^\star$가 있다"이고, 표준 증명이 위의 Nash 사상이다. [서지 미확인]
+  - 직교성 아래 명제 1은 변분 부등식 "모든 $\sigma\in X$에서 $\langle r(\sigma^\star),\sigma-\sigma^\star\rangle\le0$"과 동치다 [증명: $r\le0$이면 좌변은 $\langle r,\sigma\rangle\le0$; 거꾸로 $\sigma$를 bucket $B$의 꼭짓점 $a$로 두면 $r(B,a)\le0$]. 해의 존재는 Hartman–Stampacchia 정리다. [서지 미확인]
+  - 그래서 새롭다고 할 수 있는 것은 "bucket 반사실 후회는 absent-mindedness가 있어도 직교성을 만족하므로 이 보조정리가 적용된다"까지다.
 
 ### 1.1 Blackwell 정리로 대신할 수 있는가 (2026-11-28)
 
 사용자 질문: "Brouwer는 사실 Blackwell 정리로도 되는 결과 아닌가?"
 
-**답: 명제 1은 안 된다. 수렴 정리들은 이미 Blackwell 쪽이다. 정리 3은 가정을 하나 더 두면 Blackwell판이 있다.**
+**답 (2026-11-29 고침).**
+- 명제 1의 정확한 점은 LP 쌍대나 분리 초평면 같은 순서체 논증만으로는 나오지 않는다. [증명]
+- 후회 동역학과 극한으로 명제 1을 얻을 수 있는지는 모른다. [미해결]
+- 수렴 정리들은 이미 Blackwell 쪽이다.
+- 정리 3은 가정을 더 두면 Blackwell판이 있다.
+- 처음 판(11-28)은 "명제 1은 안 된다 [증명]"이라고 적었다. 그것은 증명된 범위보다 넓었다. Fable 5.2 검토(T01)가 지적했고, 내가 다시 확인해 고쳤다. 고친 곳은 이 절 끝의 "검토 반영"에 모았다.
 
 **Blackwell이 주는 것.**
 - Blackwell 접근 가능성 정리의 증명은 분리 초평면(= minimax, LP 쌍대)과 평균 논증뿐이다. 후회 매칭(RM)은 이 정리를 후회 벡터에 쓴 것이다(Hart & Mas-Colell 2000).
@@ -88,7 +98,7 @@ $$r^{\sigma^\star}(B,a)\le0\qquad\text{모든 bucket }B,\ \text{모든 행동 }a
   - absent-mindedness가 있으면 같은 bucket 확률이 한 경로에 여러 번 곱해진다.
 
 **막히는 예: 정수 보수인데 명제 1의 점이 무리수뿐이다 [증명, 수치 확인].**
-- 1인 게임(상대는 보수 0인 허수아비로 두면 2인 제로섬)에서 교차로 세 개 $h_1,h_2,h_3$을 한 bucket으로 묶는다. 원 게임은 완전 기억이고, 묶은 뒤 absent-minded가 된다.
+- 1인 게임(결정이 없는 상대를 두고 그 보수를 $-u$로 하면 2인 제로섬)에서 교차로 세 개 $h_1,h_2,h_3$을 한 bucket으로 묶는다. 원 게임은 완전 기억이고, 묶은 뒤 absent-minded가 된다.
   - 각 교차로에서 계속(C, 확률 $p$) 또는 나감(E)을 고른다.
   - 나갈 때의 보수: $h_1$에서 0, $h_2$에서 4, $h_3$에서 0. 셋 다 지나면 1.
 - 상대·우연 도달확률은 모든 노드에서 1이다. 계산하면 다음과 같다.
@@ -97,7 +107,10 @@ $$r^{\sigma^\star}(B,a)\le0\qquad\text{모든 bucket }B,\ \text{모든 행동 }a
   - $p=0$이면 $r(B,C)=1>0$, $p=1$이면 $r(B,E)=1>0$이다. 그래서 명제 1의 점은 $S(p)=0$인 내부 점뿐이다.
   - 따라서 유일한 점은 $p^\star=(3-\sqrt5)/2\approx0.382$이다. 무리수다.
 - 이 예가 말하는 것.
-  - minimax, LP 쌍대, 분리 초평면 논증은 유리수 같은 임의의 순서체에서 그대로 성립한다. 그래서 그것만으로는 이 점의 존재를 낼 수 없다. 실수의 완비성을 쓰는 단계가 있어야 한다. 여기서는 중간값 정리(1차원 Brouwer)다.
+  - 유리수 체에서는 명제 1이 거짓이다. minimax, LP 쌍대, 다면체의 분리 초평면 논증은 유리수 같은 임의의 순서체에서 그대로 성립한다. 그래서 그것만으로는 이 점의 존재를 낼 수 없다. [증명]
+  - 필요한 것은 실수의 완비성 전체가 아니라 다항식의 중간값 성질(실폐체)이다. 게임 모양과 분할을 고정하면 명제 1은 순서체 언어의 1차 문장이다. 실수에서 참이므로 Tarski 이전 원리로 모든 실폐체(예: 실대수적 수)에서 참이다.
+  - 이 예는 후회 동역학의 길을 막지 못한다. 이 예에서 bucket RM과 RM+의 현재 전략 $p_t$는 $p^\star$로 간다(20만 회, 마지막 $p_t$가 배정밀도에서 $p^\star$와 같다. 2026-11-29 다시 계산). 극한이 무리수인 것은 모순이 아니다.
+  - 그래서 "Blackwell로 대신할 수 없다"의 근거로 남는 것은 비선형성뿐이다. 시간 평균 후회가 0 이하로 가도, 한 프로필의 후회가 0 이하라는 결론은 바로 나오지 않는다. 이것은 Blackwell 논증이 바로는 통하지 않는다는 뜻이지, 불가능하다는 증명은 아니다. [미해결]
   - 이 점은 기대 보상의 최대점도 아니다. $u(p)=4p-4p^2+p^3$의 최대점은 $p=2/3$($u=32/27$)이다. $p^\star$에서는 $u=1$이다. 최적화(최대점의 존재와 KKT)로도 명제 1이 나오지 않는다.
     - 이유: $\partial u/\partial\sigma(B,a)=\sum_{h\in B}\pi_i(h)\pi_{-i}(h)v(h,a)$는 자기 도달확률 $\pi_i(h)$로 가중한다. 반사실 후회는 그 가중이 없다.
     - 완전 기억이면 정보집합 안에서 $\pi_i(h)$가 같아서 둘이 비례한다. 불완전 기억 bucket에서는 다르다.
@@ -107,26 +120,37 @@ $$r^{\sigma^\star}(B,a)\le0\qquad\text{모든 bucket }B,\ \text{모든 행동 }a
   - 결합되지 않은 동역학(각자 자기 보수만 보고 움직이는 것. 후회 기반 동역학 포함)은 일반적으로 내쉬 균형으로 가지 않는다(Hart & Mas-Colell 2003).
 - 거꾸로 "내쉬 존재 ⇒ Brouwer(Kakutani)"는 McLennan과 Tourky의 모방 게임 논문으로 알려져 있다. 다만 이번에는 그 원문을 확인하지 못했다. 확인한 것은 "Imitation games and computation"(2인 게임을 모방 게임으로 바꾸면 균형이 일대일로 대응한다)뿐이다. [문헌, 미확인]
 
-**정리 3의 Blackwell판 [증명; 비례 도달 가정].**
+**정리 3의 Blackwell판 [증명; 가정 B0–B4].**
 - 정리 3을 bucket 표 하나 대신 bucket CFR 반복들의 평균 전략 $\bar\sigma$에 대해 세울 수 있는지 본다.
+- 가정 (2026-11-29, T01 검토로 빠진 것을 채움):
+  - B0: $G$는 2인 제로섬, 완전 기억, 유한이다.
+  - B1: 각 bucket의 $\phi$-지름이 $\delta$ 이하다.
+  - B2: $\sigma^1,\dots,\sigma^T$는 정확한 후회와 동시 갱신으로 돌린 bucket RM(또는 RM+)의 lifting 프로필이다. $\bar\sigma$는 $G$에서의 **수열형 평균**(자기 도달확률 가중)이다. bucket 표를 그냥 평균한 것에는 분해식이 적용되지 않는다.
+  - B3: 각 $t$와 같은 bucket의 $I,I'$에서 $\lvert\hat g_{\sigma^t}(I,a)-\hat g_{\sigma^t}(I',a)\rvert\le L\,d(\phi(I),\phi(I'))$이다. 명제 2(a)처럼 모든 프로필에서일 필요는 없고, 반복들에서만 필요하다.
+  - B4(비례 도달): 각 bucket $B$에 $c_I\ge0$, $w^B_t\ge0$이 있어 $\pi^{\sigma^t}_{-i}(I)=c_I\,w^B_t$이다. 시점 인자 $w^B_t$는 bucket마다 달라도 된다.
+- 결론: $D_B=\max_t\sum_{I\in B}\pi^{\sigma^t}_{-i}(I)\Delta_I$로 두면
+  $$\mathrm{NashConv}_G(\bar\sigma)\le\frac{1}{\sqrt T}\sum_BD_B\sqrt{\lvert A_B\rvert}+2L\delta\big(\lvert\Sigma_1\rvert+\lvert\Sigma_2\rvert\big).$$
 - 경로는 다음과 같다.
   1. 원 게임 $G$는 완전 기억이다. folk theorem과 후회 분해로 $T\cdot\mathrm{NashConv}(\bar\sigma)\le\rho^T+\sum_BH_B^T$다. $\rho^T$는 bucket 누적 후회의 양수부 합이고, $H_B^T$는 누적 후회 벡터의 숨은 후회다.
   2. $\rho^T=O(\sqrt T)$는 bucket RM(Blackwell)으로 나온다.
   3. 남는 것은 $H_B^T$다.
 - **문제: 숨은 후회는 시간에 대해 부분가법이 아니다.**
-  - 반례: 멤버 $I_1,I_2$, 행동 하나와 "없음". $t=1$에 후회 $(2,0)$, $t=2$에 $(0,-2)$이다.
-  - 각 시점의 숨은 후회는 0이다. 누적 $(2,-2)$의 숨은 후회는 2다.
-  - 이 무늬는 두 멤버의 조건부 이점이 매 시점 같아도($\hat g_t(I_1)=\hat g_t(I_2)=\pm1$) 도달확률만 $(2,0)$, $(0,2)$로 엇갈리면 생긴다.
-  - 되풀이하면 분해식의 상한이 $T$에 비례해 커진다. 이것은 상한의 반례이고, 실제 NashConv의 반례는 아니다.
+  - 반례 (2026-11-29 고침. 처음 판은 "행동 하나와 없음"인 bucket을 썼는데, 행동이 하나면 $\sigma(B,a)=1$이라 후회가 늘 0이어서 성립하지 않는다):
+    - 상대가 먼저 $h_1$ 또는 $h_2$를 고른다. 플레이어 1은 $I_1\ni h_1$, $I_2\ni h_2$(한 bucket)에서 $a,b$를 $(\tfrac12,\tfrac12)$로 둔다. 그 뒤 상대가 X 또는 Y를 둔다. 보수는 $(a,X)=(b,Y)=1$, $(a,Y)=(b,X)=-1$이다.
+    - 홀수 $t$에는 상대가 $h_1$과 X를, 짝수 $t$에는 $h_2$와 Y를 둔다. 그러면 $r(I_1)=(1,-1)$, $r(I_2)=0$과 $r(I_1)=0$, $r(I_2)=(-1,1)$이 번갈아 나온다.
+    - 매 시점의 숨은 후회는 0이다. 누적 후회는 $I_1=(T/2,-T/2)$, $I_2=(-T/2,T/2)$이고, 숨은 후회는 $T$다(직접 계산으로 확인).
+    - 두 멤버의 조건부 이점은 매 시점 같은 함수인데, 도달확률만 엇갈린다.
+  - 이것은 임의의 프로필 열에 대한 상한의 반례다. 실제 NashConv의 반례가 아니고, bucket RM의 궤적에서 같은 일이 생기는지도 확인하지 않았다. [미해결]
   - 그래서 명제 2(a)를 프로필마다 쓰는 것만으로는 부족하다.
 - **비례 도달 가정.** 같은 칸의 멤버마다 $\pi^{\sigma^t}_{-i}(I)=c_I\,w_t$라 하자(멤버 상수 × 시점 공통 인자).
-  - 그러면 $R^T(I,\cdot)=c_I\sum_tw_t\hat g_t(I,\cdot)$이다. 정규화하면 $w$-가중 평균 $\hat G(I)=\sum_tw_t\hat g_t(I)/\sum_tw_t$이고, 이것도 $L$-Lipschitz다.
+  - 그러면 $R^T(I,\cdot)=c_I\sum_tw_t\hat g_t(I,\cdot)$이다. 정규화하면 $w$-가중 평균 $\hat G(I)=\sum_tw_t\hat g_t(I)/\sum_tw_t$이고, $L$-Lipschitz 함수들의 볼록 결합이라 이것도 $L$-Lipschitz다.
+  - $c_I=0$인 멤버는 $R^T_I=0$이라 어떤 라벨에서도 비용이 0이다. $W=\sum_tw^B_t=0$이면 $H^T_B=0$이다. 그 밖에는 기준 멤버를 $c_{I_0}>0$인 것으로 잡는다.
   - 명제 2(a)의 논증을 그대로 쓰면 $H_B^T\le2L\delta\sum_{I\in B}\sum_t\pi^t_{-i}(I)$다.
   - 정리 3의 4단계로 다음을 얻는다.
     $$\mathrm{NashConv}_G(\bar\sigma)\le\frac{\rho^T}{T}+2L\delta\big(\lvert\Sigma_1\rvert+\lvert\Sigma_2\rvert\big)\ \xrightarrow{T\to\infty}\ 2L\delta\big(\lvert\Sigma_1\rvert+\lvert\Sigma_2\rvert\big).$$
   - 이 판은 구성적이다(bucket CFR의 평균 전략). 출력은 반복들의 혼합이고, bucket 표 하나가 아니다.
 - **가정이 맞는 경우.** 같은 공개 이력을 공유하는 멤버끼리, 사적 카드가 독립(카드 제거 효과 없음)이면 정확히 맞는다.
-  - $\pi_{-i}(I)=\pi_c(\text{내 패})\times\sum_o\pi_c(o)\,\pi^t_{\text{상대}}(\text{공개 행동}\mid o)$로 갈라지기 때문이다.
+  - $\pi_{-i}(I)=\pi_c(\text{내 패})\times\sum_o\pi_c(o)\,\pi^t_{\text{상대}}(\text{공개 행동}\mid o)$로 갈라지기 때문이다. 공개 우연 사건(공개 카드)도 사적 카드와 독립이어야 한다.
   - mini-stud와 세븐 포커에서는 카드 제거 때문에 근사로만 맞는다.
   - 공개 이력이 다른 정보집합을 묶은 bucket에서는 상대 도달 인자가 이력마다 달라서 맞지 않는다.
 
@@ -137,6 +161,23 @@ $$r^{\sigma^\star}(B,a)\le0\qquad\text{모든 bucket }B,\ \text{모든 행동 }a
 | CFR, 정리 1·A, 대기 조건판 | Blackwell(RM) | 반복들의 혼합(평균 전략)의 ε 상한 | 예 |
 | 정리 3의 Blackwell판 | Blackwell + 비례 도달 가정 | 평균 전략의 $2L\delta(\lvert\Sigma_1\rvert+\lvert\Sigma_2\rvert)$ 상한 | 예 |
 | 명제 1, 정리 3 | Brouwer | bucket 표 하나(압축된 단일 정책) | 아니오(존재만) |
+
+**검토 반영 (Fable 5.2 작업 T01, 2026-11-29).**
+- 원본: `fable_proofs/results/T01_prop1_review/20261129-163205/answer.md`. effort high, Python 실행 6번, 774초, 원장 $2.41(실제는 약 $2.72, `fable_proofs/README_KO.md` 참고).
+- 검토 결론: 명제 1의 증명(연속성, 직교성, 고정점 논증), 1.1절 예의 계산, 정리 3 Blackwell판의 증명은 맞다.
+- 내가 다시 확인하고 고친 것:
+  - "명제 1은 Blackwell로 대신할 수 없다 [증명]"을 [증명](순서체 논증으로는 안 됨)과 [미해결](동역학과 극한)로 나눴다. 예에서 bucket RM이 $p^\star$로 가는 것을 직접 계산했다.
+  - "실수의 완비성"을 "다항식의 중간값 성질(실폐체)"로 고쳤다(Tarski 이전 원리).
+  - 숨은 후회의 시간 부분가법 반례를 행동 둘인 예로 바꿨다(직접 계산).
+  - Blackwell판에 빠진 가정(수열형 평균, 동시 갱신과 정확한 후회, 기준 멤버 $c_{I_0}>0$)을 채우고, 약하게 해도 되는 가정(반복들에서만 Lipschitz, bucket마다 $w^B_t$)을 적었다.
+  - "보수 0인 허수아비"를 "결정이 없는 상대(보수 $-u$)"로 고쳤다.
+  - 연속성의 근거를 노드 합 식으로 바꿨다.
+  - 명제 1이 Gale–Nikaido–Debreu 보조정리와 Hartman–Stampacchia 변분 부등식 꼴이라는 지적을 1절에 적었다(서지 미확인).
+- 확인하지 않고 둔 것: 모델이 돌린 무작위 게임 점검(직교성 200개, 존재 40개, 비례 도달 2만 건)은 다시 돌리지 않았다. 문헌 기억(Tewolde 외 2023의 정상점이 사전 기대 효용의 KKT 점이라는 것 등)도 원문으로 확인하지 않았다.
+- 모델이 제안한 다음 일:
+  1. bucket RM의 현재 전략이 명제 1의 점으로 가지 않는 2인 제로섬 예 찾기
+  2. 명제 1을 논문에 넣을 때 Gale–Nikaido–Debreu의 적용으로 적기
+  3. 비례 도달이 근사로만 맞을 때의 오차 항 구하기
 
 ## 2. Lebesgue 수 보조정리: 프로필 전체에 균일한 칸 크기
 
@@ -282,8 +323,10 @@ ASWISS에서의 쓰임은 두 가지다.
 - Chen, X., Deng, X., & Teng, S.-H. (2009). Settling the complexity of computing two-player Nash equilibria. *Journal of the ACM*, 56(3).
 - Daskalakis, C., Goldberg, P. W., & Papadimitriou, C. H. (2009). The complexity of computing a Nash equilibrium. *SIAM Journal on Computing*, 39(1).
 - De Loera, J. A., Peterson, E., & Su, F. E. (2002). A polytopal generalization of Sperner's lemma. *Journal of Combinatorial Theory, Series A*, 100(1), 1–26.
+- Gale, D. (1955); Nikaido, H. (1956); Debreu, G. (1959, *Theory of Value*): Gale–Nikaido–Debreu 보조정리. [서지 미확인]
 - Helly, E. (1923). Über Mengen konvexer Körper mit gemeinschaftlichen Punkten. *Jahresbericht der DMV*, 32.
 - Koller, D., & Megiddo, N. (1992). The complexity of two-person zero-sum games in extensive form. *Games and Economic Behavior*, 4(4).
+- Hartman, P., & Stampacchia, G. (1966). On some non-linear elliptic differential-functional equations. *Acta Mathematica*, 115, 271–310. [서지 미확인]
 - Hart, S., & Mas-Colell, A. (2000). A simple adaptive procedure leading to correlated equilibrium. *Econometrica*, 68(5), 1127–1150.
 - Hart, S., & Mas-Colell, A. (2003). Uncoupled dynamics do not lead to Nash equilibrium. *American Economic Review*, 93(5), 1830–1836.
 - Hart, S., & Schmeidler, D. (1989). Existence of correlated equilibria. *Mathematics of Operations Research*, 14(1), 18–25.

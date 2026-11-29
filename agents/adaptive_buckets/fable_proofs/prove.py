@@ -111,9 +111,10 @@ def usage_cost(u):
     cc = u.get("cache_creation") or {}
     w5 = cc.get("ephemeral_5m_input_tokens")
     w1 = cc.get("ephemeral_1h_input_tokens")
-    if w5 is None and w1 is None:
-        w5, w1 = u.get("cache_creation_input_tokens") or 0, 0
     w5, w1 = w5 or 0, w1 or 0
+    # With server tools the total can exceed the per-TTL breakdown (seen on T01: 93,735 vs 62,397);
+    # charge the rest at the 5-minute rate, the only TTL this runner asks for.
+    w5 += max(0, (u.get("cache_creation_input_tokens") or 0) - w5 - w1)
     return ((u.get("input_tokens") or 0) * PRICE["input"] + w5 * PRICE["cache_write_5m"] + w1 * PRICE["cache_write_1h"]
             + (u.get("cache_read_input_tokens") or 0) * PRICE["cache_read"] + (u.get("output_tokens") or 0) * PRICE["output"]) / 1e6
 
@@ -218,6 +219,8 @@ def _run_turn(client, params, run_dir, budget, dry_run, log):
         params["messages"].append({"role": "assistant", "content": content})
         u = msg.usage.to_dict()
         cost = usage_cost(u)
+        with (run_dir / "usage.jsonl").open("a", encoding="utf-8") as uf:   # raw usage, to re-check the ledger later
+            uf.write(json.dumps(u, ensure_ascii=False) + "\n")
         fallback = any(b.get("type") == "fallback" for b in content) or any(
             (it or {}).get("type") == "fallback_message" for it in (u.get("iterations") or []))
         stop = msg.stop_reason

@@ -3175,6 +3175,267 @@ int bucket_regret(int argc, char** argv) {
     return 0;
 }
 
+// ---- member-regret: member-sample estimate of sum_I psi(r(I)) for an atom-partition snapshot's average policy ------------
+// ./aswiss_stud member-regret --atlas ATLAS --snapshot FILE [--partition aswiss] [--roots 100000] [--members 8]
+//                             [--particles 64] [--seed 2026113001] [--out FILE]
+// Both seats play the snapshot's average policy sigma. NashConv(sigma) <= sum over both seats' information sets I of
+// psi(r(I)), psi(x) = max(0, max_a x_a), r(I, a) = sum_{h in I} pi_{-i}(h) (q(h, a) - q(h)) (the one-iteration CFR bound).
+// Pass 1 (--roots deals, both seats traverse as in bucket-regret): each traverser node adds one visit to its bucket and
+//   enters the bucket's reservoir of --members decision states (uniform over visits, so a member is drawn with
+//   probability proportional to pi_{-i}, i.e. to its information set's expected visits). The bucket-level sampled
+//   regrets (plain and cross-fitted halves, as bucket-regret) are kept too.
+// Pass 2, per member (state h0 of the traverser's information set I): --particles proposals of the cards the traverser
+//   cannot see (the opponent's four initial cards except the observed reveal, the opponent's 7th-street card, the
+//   undealt cards) uniformly from the unseen cards, the reveal at a random one of the opponent's four initial slots;
+//   a proposal is kept when the heuristic H4 then reveals that card, and the 5th-street root is rebuilt and the hand's
+//   actions replayed; its weight is the opponent's average-policy probability of its actions (chance and the H4 choice
+//   are uniform/rejection). Each kept particle h gets one rollout per legal action a (both seats sample sigma, the rest
+//   of the deck is the particle's): q(h, a); q(h) = sum_a sigma(a) q(h, a). The self-normalized weighted mean is an
+//   estimate of g(I, a) = r(I, a) / pi_{-i}(I). psi_plain = psi(g) over all particles (biased up by noise), psi_cross =
+//   the action picked on one half of the particles valued on the other, averaged over both directions, and 0 when the
+//   picked side has no positive regret (biased down).
+// Estimate: S = sum_B (n_B / roots) x mean over the bucket's members of psi(g), per root and per seat (both seats' sum
+//   halved: the exploitability scale, NashConv / 2, ante/hand). Reported for plain and cross; C = the bucket-level
+//   sum_B psi(R_B) of pass 1 on the same scale; S - C estimates the abstraction (hidden) part. Not a guarantee: the
+//   member sample, the particle posterior and the rollouts all add noise; plain and cross bracket it in expectation.
+struct MemberDraw { std::vector<Card> deck; State state; };
+struct MemberPool { double visits = 0; std::vector<MemberDraw> draws; };
+double member_pass(const Model& model, State state, int traverser, const std::vector<Card>& deck, std::mt19937_64& rng,
+                   std::mt19937_64& res_rng, std::unordered_map<uint32_t, MemberPool>& pools, size_t cap, BucketHalves& halves,
+                   int half) {
+    if (state.terminal) return terminal_net_search(state, traverser);
+    const int actor = state.actor;
+    const uint8_t mask = valid_mask(state, actor);
+    const uint32_t b = model.lookup(model.atom_key(state, actor));
+    const auto avg = model.bucket_policy(b, mask, true);
+    if (actor != traverser) {
+        step(state, actor, sample_action(avg, mask, rng));
+        return member_pass(model, std::move(state), traverser, deck, rng, res_rng, pools, cap, halves, half);
+    }
+    if (b != kNone) {
+        MemberPool& pool = pools[b];
+        pool.visits += 1;
+        if (pool.draws.size() < cap) pool.draws.push_back({deck, state});
+        else {
+            const uint64_t j = std::uniform_int_distribution<uint64_t>(0, static_cast<uint64_t>(pool.visits) - 1)(res_rng);
+            if (j < cap) pool.draws[j] = {deck, state};
+        }
+    }
+    std::array<double, A> v{};
+    double node = 0;
+    for (int a = 0; a < A; ++a) {
+        if (!(mask & (1u << a))) continue;
+        State child = state;
+        step(child, actor, static_cast<Action>(a));
+        v[a] = member_pass(model, std::move(child), traverser, deck, rng, res_rng, pools, cap, halves, half);
+        node += avg[a] * v[a];
+    }
+    if (b != kNone) {
+        auto& h = halves[b];
+        for (int a = 0; a < A; ++a) if (mask & (1u << a)) h[half * A + a] += v[a] - node;
+        h[2 * A + half] += 1;
+    }
+    return node;
+}
+double member_rollout(const Model& model, State state, int traverser, std::mt19937_64& rng) {
+    while (!state.terminal) {
+        const int actor = state.actor;
+        const uint8_t mask = valid_mask(state, actor);
+        step(state, actor, sample_action(model.bucket_policy(model.lookup(model.atom_key(state, actor)), mask, true), mask, rng));
+    }
+    return terminal_net_search(state, traverser);
+}
+struct MemberScore { double plain = 0, cross = 0, ess = 0; int kept = 0; std::array<double, A> g{}; };
+MemberScore member_score(const Model& model, const MemberDraw& m, int particles, std::mt19937_64& rng) {
+    const State& h0 = m.state;
+    const int i = h0.actor, o = 1 - i;
+    const uint8_t mask = valid_mask(h0, i);
+    auto id = [](const Card& c) { return c.suit * 13 + c.rank - 2; };
+    std::array<bool, 52> known{};
+    for (const Card& c : h0.players[i].hidden) known[id(c)] = true;
+    for (const Card& c : h0.players[i].shown) known[id(c)] = true;
+    if (h0.players[i].has_discard) known[id(h0.players[i].discarded)] = true;
+    for (const Card& c : h0.players[o].shown) known[id(c)] = true;
+    const Card reveal = h0.players[o].shown.front();
+    std::vector<int> open;      // deck slots whose card the traverser cannot see, plus the reveal's slot
+    std::vector<Card> pool;     // their cards
+    for (int k = 0; k < 52; ++k)
+        if (!known[id(m.deck[k])] || m.deck[k] == reveal) { open.push_back(k); pool.push_back(m.deck[k]); }
+    std::vector<Card> unseen;
+    for (const Card& c : pool) if (!(c == reveal)) unseen.push_back(c);
+    std::vector<std::array<double, A>> gs;  // per kept particle: q(h, a) - q(h)
+    std::vector<double> ws;
+    std::vector<int> others;
+    for (int k : open) if (!(k == o || k == o + 2 || k == o + 4 || k == o + 6)) others.push_back(k);
+    const std::array<int, 4> init{o, o + 2, o + 4, o + 6};  // the opponent's initial slots (prepare_initial_cards)
+    for (int p = 0; p < particles; ++p) {
+        std::vector<Card> deck = m.deck;
+        std::shuffle(unseen.begin(), unseen.end(), rng);
+        const int rslot = init[std::uniform_int_distribution<int>(0, 3)(rng)];
+        deck[rslot] = reveal;
+        size_t u = 0;
+        for (int k : init) if (k != rslot) deck[k] = unseen[u++];
+        for (int k : others) deck[k] = unseen[u++];
+        State s = sample_fifth_street_root(deck, kAnte, kEffectiveStackAnte);
+        if (!(s.players[o].shown.front() == reveal)) continue;
+        double w = 1;
+        bool ok = true;
+        for (const Event& e : h0.history) {
+            if (s.terminal || s.actor != e.actor || s.street != e.street) { ok = false; break; }
+            if (e.actor == o) {
+                const uint8_t mk = valid_mask(s, o);
+                w *= model.bucket_policy(model.lookup(model.atom_key(s, o)), mk, true)[e.action];
+                if (w <= 0) { ok = false; break; }
+            }
+            step(s, e.actor, e.action);
+        }
+        if (!ok || s.terminal || s.actor != i || s.street != h0.street) continue;
+        const auto sig = model.bucket_policy(model.lookup(model.atom_key(s, i)), mask, true);
+        std::array<double, A> q{}, g{};
+        double node = 0;
+        for (int a = 0; a < A; ++a) {
+            if (!(mask & (1u << a))) continue;
+            State c = s;
+            step(c, i, static_cast<Action>(a));
+            q[a] = member_rollout(model, std::move(c), i, rng);
+            node += sig[a] * q[a];
+        }
+        for (int a = 0; a < A; ++a) if (mask & (1u << a)) g[a] = q[a] - node;
+        gs.push_back(g); ws.push_back(w);
+    }
+    MemberScore out;
+    out.kept = static_cast<int>(gs.size());
+    if (gs.empty()) return out;
+    auto mean = [&](int part) {  // part -1: all, 0/1: halves by particle index
+        std::array<double, A> r{}; double tw = 0;
+        for (size_t k = 0; k < gs.size(); ++k) {
+            if (part >= 0 && static_cast<int>(k % 2) != part) continue;
+            tw += ws[k];
+            for (int a = 0; a < A; ++a) r[a] += ws[k] * gs[k][a];
+        }
+        if (tw > 0) for (int a = 0; a < A; ++a) r[a] /= tw;
+        return r;
+    };
+    auto pick = [&](const std::array<double, A>& r) {
+        int best = -1; double bv = 0;
+        for (int a = 0; a < A; ++a) if ((mask & (1u << a)) && r[a] > bv) { bv = r[a]; best = a; }
+        return best;
+    };
+    const auto all = mean(-1), h0r = mean(0), h1r = mean(1);
+    const int ab = pick(all), a0 = pick(h0r), a1 = pick(h1r);
+    out.g = all;
+    out.plain = ab >= 0 ? all[ab] : 0.0;
+    out.cross = 0.5 * ((a0 >= 0 ? h1r[a0] : 0.0) + (a1 >= 0 ? h0r[a1] : 0.0));
+    double sw = 0, sw2 = 0;
+    for (double w : ws) { sw += w; sw2 += w * w; }
+    out.ess = sw2 > 0 ? sw * sw / sw2 : 0;
+    return out;
+}
+int member_regret(int argc, char** argv) {
+    auto o = parse(argc, argv, {{"--partition", "aswiss"}, {"--atlas", ""}, {"--snapshot", ""}, {"--roots", "100000"},
+                                {"--members", "8"}, {"--particles", "64"}, {"--seed", "2026113001"}, {"--power-cache", "1000000"},
+                                {"--threads", "1"}, {"--out", ""}});
+    const Partition partition = parse_partition(o["--partition"]);
+    if (partition == Partition::History || partition == Partition::PP)
+        throw std::runtime_error("member-regret: atom-keyed partitions only (aswiss, atom, context)");
+    const auto atlas = load_atlas(o["--atlas"], std::stoull(o["--power-cache"]));
+    Model model(partition, atlas.get());
+    model.load(o.at("--snapshot"));
+    if (model.has_h4()) throw std::runtime_error("member-regret: snapshots with a learned H4 are not supported");
+    const uint64_t roots = std::stoull(o["--roots"]), seed = std::stoull(o["--seed"]);
+    const size_t cap = std::stoul(o["--members"]);
+    const int particles = std::stoi(o["--particles"]);
+    const std::string out = o["--out"].empty() ? o["--snapshot"] + ".member_regret.csv" : o["--out"];
+    std::unordered_map<uint32_t, MemberPool> pools;
+    BucketHalves halves;
+    std::mt19937_64 rng(seed), res_rng(seed ^ 0x9e3779b97f4a7c15ull), score_rng(seed ^ 0xbf58476d1ce4e5b9ull);
+    const auto t0 = std::chrono::steady_clock::now();
+    auto secs = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); };
+    for (uint64_t r = 0; r < roots; ++r) {
+        auto deck = fresh_deck();
+        std::shuffle(deck.begin(), deck.end(), rng);
+        for (int p = 0; p < 2; ++p)
+            member_pass(model, sample_fifth_street_root(deck, kAnte, kEffectiveStackAnte), p, deck, rng, res_rng, pools, cap, halves,
+                        static_cast<int>(r & 1));
+        if ((r + 1) % 100000 == 0 || r + 1 == roots)
+            std::cerr << "pass 1: root " << r + 1 << "/" << roots << " (" << std::fixed << std::setprecision(0) << secs()
+                      << " s), buckets seen " << pools.size() << "\n" << std::defaultfloat;
+    }
+    std::vector<uint32_t> order;
+    for (const auto& kv : pools) order.push_back(kv.first);
+    std::sort(order.begin(), order.end());
+    std::ofstream csv(out);
+    if (!csv) throw std::runtime_error("member-regret: cannot write " + out);
+    csv << "# snapshot=" << o["--snapshot"] << ",partition=" << o["--partition"] << ",roots=" << roots << ",members=" << cap
+        << ",particles=" << particles << ",seed=" << seed << "\n";
+    csv << "bucket,visits,members,psi_plain_mean,psi_cross_mean,bucket_plain_per_visit,bucket_cross_per_visit,mean_kept,mean_ess\n";
+    // pass 2: buckets scored on --threads threads (thread t takes buckets t, t + threads, ...); each bucket's particles
+    // come from its own generator (seed, bucket), so the result does not depend on the thread count
+    const int threads = std::max(1, std::stoi(o["--threads"]));
+    struct BRes { int n = 0; double sp = 0, sc = 0, kp = 0, es = 0; size_t empty = 0; std::array<double, A> gl{}; };
+    std::vector<BRes> res(order.size());
+    std::vector<PowerAtlas::AssignOverlay> overlay(threads);
+    if (atlas) for (auto& ov : overlay) ov.limit = std::max<size_t>(1, atlas->assignment_cache_stats().limit / threads);
+    std::atomic<size_t> progress{0};
+    run_threads(threads, [&](int t) {
+        struct Use {
+            explicit Use(PowerAtlas::AssignOverlay* ov) { PowerAtlas::overlay = ov; }
+            ~Use() { PowerAtlas::overlay = nullptr; }
+        } use(&overlay[t]);
+        for (size_t k = t; k < order.size(); k += threads) {
+            std::mt19937_64 brng(seed ^ (0xbf58476d1ce4e5b9ull * (order[k] + 1)));
+            BRes& r = res[k];
+            for (const MemberDraw& m : pools.at(order[k]).draws) {
+                const MemberScore ms = member_score(model, m, particles, brng);
+                if (ms.kept == 0) { ++r.empty; continue; }
+                for (int a = 0; a < A; ++a) r.gl[a] += ms.g[a];
+                r.sp += ms.plain; r.sc += ms.cross; r.kp += ms.kept; r.es += ms.ess; ++r.n;
+            }
+            const size_t d = ++progress;
+            if (t == 0 && (d % 1000 < static_cast<size_t>(threads) || d == order.size()))
+                std::cerr << "pass 2: bucket " << d << "/" << order.size() << " (" << std::fixed << std::setprecision(0) << secs()
+                          << " s)\n" << std::defaultfloat;
+        }
+    });
+    double lin_pass1 = 0, lin_member = 0;
+    double S_plain = 0, S_cross = 0, C_plain = 0, C_cross = 0, kept_all = 0, ess_all = 0, scored = 0;
+    size_t empty_members = 0;
+    for (size_t k = 0; k < order.size(); ++k) {
+        const uint32_t b = order[k];
+        const MemberPool& pool = pools[b];
+        const BRes& r = res[k];
+        const int n = r.n;
+        empty_members += r.empty;
+        const auto& h = halves[b];
+        double best = 0, m0 = 0, m1 = 0; int a0 = -1, a1 = -1;
+        for (int a = 0; a < A; ++a) {
+            best = std::max(best, h[a] + h[A + a]);
+            if (h[a] > m0) { m0 = h[a]; a0 = a; }
+            if (h[A + a] > m1) { m1 = h[A + a]; a1 = a; }
+        }
+        const double cross = (a0 >= 0 ? h[A + a0] : 0.0) + (a1 >= 0 ? h[a1] : 0.0);
+        C_plain += best; C_cross += cross;
+        // linear check: the members' mean g x visits estimates the bucket's regret R_B (no psi, so no noise bias)
+        int ab = -1; double bb = -1e300;
+        for (int a = 0; a < A; ++a) if (h[a] != 0 && h[a] > bb) { bb = h[a]; ab = a; }  // picked on half 0, valued on half 1
+        if (ab >= 0 && n && h[2 * A + 1] > 0) { lin_pass1 += h[A + ab] * pool.visits / h[2 * A + 1]; lin_member += pool.visits * r.gl[ab] / n; }
+        const double pm = n ? r.sp / n : 0, cm = n ? r.sc / n : 0;
+        if (n) { S_plain += pool.visits * pm; S_cross += pool.visits * cm; kept_all += r.kp; ess_all += r.es; scored += n; }
+        csv << b << ',' << pool.visits << ',' << n << ',' << pm << ',' << cm << ',' << best / pool.visits << ',' << cross / pool.visits
+            << ',' << (n ? r.kp / n : 0) << ',' << (n ? r.es / n : 0) << '\n';
+    }
+    const double scale = 1.0 / (2.0 * roots);
+    std::cout << std::setprecision(6) << "{\"out\":\"" << json_escape(out) << "\",\"roots\":" << roots << ",\"buckets_seen\":" << order.size()
+              << ",\"model_buckets\":" << model.bucket_count() << ",\"members\":" << cap << ",\"particles\":" << particles
+              << ",\"S_plain\":" << S_plain * scale << ",\"S_cross\":" << S_cross * scale
+              << ",\"C_plain\":" << C_plain * scale << ",\"C_cross\":" << C_cross * scale
+              << ",\"H_plain\":" << (S_plain - C_cross) * scale << ",\"H_cross\":" << (S_cross - C_plain) * scale
+              << ",\"mean_kept_particles\":" << (scored ? kept_all / scored : 0) << ",\"mean_ess\":" << (scored ? ess_all / scored : 0)
+              << ",\"check_RB_pass1\":" << lin_pass1 * scale << ",\"check_RB_members\":" << lin_member * scale
+              << ",\"members_without_particles\":" << empty_members << ",\"seconds\":" << secs() << "}\n";
+    return 0;
+}
+
 // ---- h-profile: where the cancellation of a history-key snapshot sits (posterior keys vs card resolution) -----------
 // ./aswiss_stud h-profile --atlas ATLAS --snapshot FILE [--roots 300000] [--seed 2026111002] [--max-units 20000000]
 // The average-policy pass of bucket-regret (both seats play the snapshot's average policy; the traverser expands its
@@ -3713,6 +3974,7 @@ int main(int argc, char** argv) {
         if (mode == "league") return league(argc, argv);
         if (mode == "bucket-regret") return bucket_regret(argc, argv);
         if (mode == "h-profile") return h_profile(argc, argv);
+        if (mode == "member-regret") return member_regret(argc, argv);
         if (mode == "pp-test") return pp_test(argc, argv);
         throw std::runtime_error("usage: aswiss_stud train|eval|self-test|serve [options]");
     } catch (const std::exception& error) {

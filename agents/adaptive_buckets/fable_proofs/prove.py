@@ -32,7 +32,7 @@ DEFAULT_BUDGET = 90.0                            # $ (my default; the user's cre
 DEFAULT_MAX_TOKENS = {"low": 16000, "medium": 32000, "high": 64000, "xhigh": 128000, "max": 128000}
 MAX_CONTINUATIONS = 5                            # pause_turn resumes with code execution
 
-SYSTEM = """당신은 이 연구 프로젝트의 증명 담당자다. 프로젝트는 2인 제로섬 불완전 정보 게임에서 CFR(반사실적 후회 최소화)이 쓰는 정보 추상화를 학습 중에 나누는 방법(ASWISS)을 다룬다. 첨부 문서가 기호와 지금까지의 결과다.
+SYSTEM = """당신은 이 연구 프로젝트의 증명 담당자다. 프로젝트는 2인 제로섬 불완전 정보 게임에서 CFR(반사실적 후회 최소화)이 쓰는 정보 추상화를 학습 중에 나누는 방법(ASWISS)을 다룬다. 첨부 문서가 있으면 그것이 기호와 지금까지의 결과다. 문서 없이 묻는 작업도 있다.
 
 # 할 일
 작업 설명에 적힌 명제를 증명하거나, 주어진 증명을 검토하거나, 반례를 찾는다.

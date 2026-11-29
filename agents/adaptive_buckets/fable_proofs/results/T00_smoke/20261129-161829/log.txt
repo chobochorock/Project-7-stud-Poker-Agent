@@ -1,0 +1,2 @@
+[16:18:32] call 1: input ~1,049 tokens (count_tokens), max_tokens 16,000, cost bound $0.65; spent so far $0.00 of budget $90.00
+[16:18:39] done: stop=end_turn, model=claude-fable-5-2, output 756 tokens, 7 s, cost $0.04 (upper bound at Fable prices)

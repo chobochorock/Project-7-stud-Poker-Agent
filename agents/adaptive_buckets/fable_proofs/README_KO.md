@@ -118,6 +118,8 @@ context:                # 저장소 루트 기준 경로. 문서 전체를 붙�
 3. 증명 개요의 L4(표본 판정) 증명 전문 (`ASWISS_PROOF_OUTLINE_KO.md` [미해결]).
 4. 마지막 분할 시점 $t^\*$를 포함한 전체 수렴 속도 (같은 문서 [미해결]).
 5. 논문 부록 A의 증명 전체 검토 (`paper/sections/appA_proofs.tex`, `sec5_theory.tex`; 아직 아무도 검토하지 않았다).
+6. `T02_subgame_expectation` (파일 있음, 2026-11-29): 작은 게임 분포의 기댓값 감소가 큰 게임으로 옮겨지는지(`BOUND_DIRECTIONS_KO.md` 2절).
+7. `T03_trajectory_bound` (파일 있음, 2026-11-29): 분할 횟수에 대해 0으로 줄어드는 상한과 궤적 기반 확률적 상한(`BOUND_DIRECTIONS_KO.md` 1절).
 
 ## 이 세션에서 확인한 것과 하지 않은 것
 

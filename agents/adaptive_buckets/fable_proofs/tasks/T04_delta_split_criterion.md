@@ -1,6 +1,6 @@
 ---
 # 분할 이득 Delta를 posterior와 순수 ASWISS의 분할 기준으로 쓸 때의 보장 검토 (사용자 요청, 2026-12-03)
-id: T02_delta_split_criterion
+id: T04_delta_split_criterion
 effort: high
 max_tokens: 128000
 code_execution: true

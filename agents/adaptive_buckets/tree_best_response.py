@@ -122,3 +122,103 @@ def exploitability(
         for responder in (0, 1)
     )
     return (total - utility_sum) / 2.0
+
+
+def best_response_actions(tree, levels, policy: np.ndarray, action_counts: np.ndarray, responder: int) -> np.ndarray:
+    """The pure best response of best_response_value() as an action per information set (other players' rows: 0)."""
+    players, information, _, children, chance, utility = tree
+    width = children.shape[1]
+    valid = children >= 0
+    reach = np.zeros(len(players))
+    reach[0] = 1.0
+    for nodes in levels:
+        active = nodes[players[nodes] != TERMINAL_NODE]
+        if not active.size:
+            continue
+        kinds = players[active]
+        weight = np.zeros((active.size, width))
+        is_chance = kinds == CHANCE_NODE
+        weight[is_chance] = chance[active[is_chance]]
+        is_opponent = kinds == 1 - responder
+        weight[is_opponent] = policy[information[active[is_opponent]]]
+        weight[kinds == responder] = 1.0
+        mask = valid[active]
+        reach[children[active][mask]] = (reach[active][:, None] * weight)[mask]
+    values = utility * (1.0 if responder == 0 else -1.0)
+    totals = np.zeros((len(action_counts), width))
+    positions = np.arange(width)
+    best_action = np.zeros(len(action_counts), dtype=np.int64)
+    for nodes in reversed(levels):
+        active = nodes[players[nodes] != TERMINAL_NODE]
+        if not active.size:
+            continue
+        kinds = players[active]
+        mask = valid[active]
+        child_values = np.where(mask, values[np.where(mask, children[active], 0)], 0.0)
+        result = np.empty(active.size)
+        is_chance = kinds == CHANCE_NODE
+        result[is_chance] = (chance[active[is_chance]] * child_values[is_chance]).sum(axis=1)
+        is_opponent = kinds == 1 - responder
+        result[is_opponent] = (policy[information[active[is_opponent]]] * child_values[is_opponent]).sum(axis=1)
+        is_own = kinds == responder
+        if is_own.any():
+            own_nodes = active[is_own]
+            sets = information[own_nodes]
+            np.add.at(totals, sets, child_values[is_own] * reach[own_nodes][:, None])
+            legal = positions[None, :] < action_counts[sets][:, None]
+            best = np.argmax(np.where(legal, totals[sets], -np.inf), axis=1)
+            best_action[sets] = best
+            result[is_own] = child_values[is_own][np.arange(own_nodes.size), best]
+        values[active] = result
+    return best_action
+
+
+def exploitability_by_information_set(tree, levels, policy: np.ndarray, action_counts: np.ndarray) -> np.ndarray:
+    """Each information set's share of exploitability (NashConv / 2); the shares sum to exploitability().
+
+    Performance difference: v_i(beta_i, sigma_-i) - v_i(sigma) = sum over player i's histories h of
+    pi^(beta_i, sigma_-i)(h) [q^sigma(h, beta_i(h)) - v^sigma(h)], with beta_i the pure best response above and
+    q, v the values when both players follow sigma below h. The share of an information set I is the sum over its
+    histories, halved. Zero-sum utilities assumed (utility_sum = 0 in exploitability())."""
+    players, information, _, children, chance, utility = tree
+    width = children.shape[1]
+    valid = children >= 0
+    value0 = utility.astype(float).copy()  # player 0's value when both follow the policy
+    for nodes in reversed(levels):
+        active = nodes[players[nodes] != TERMINAL_NODE]
+        if not active.size:
+            continue
+        kinds = players[active]
+        mask = valid[active]
+        child_values = np.where(mask, value0[np.where(mask, children[active], 0)], 0.0)
+        weight = np.zeros((active.size, width))
+        is_chance = kinds == CHANCE_NODE
+        weight[is_chance] = chance[active[is_chance]]
+        weight[~is_chance] = policy[information[active[~is_chance]]]
+        value0[active] = (weight * child_values).sum(axis=1)
+    share = np.zeros(len(action_counts))
+    for responder in (0, 1):
+        sign = 1.0 if responder == 0 else -1.0
+        best_action = best_response_actions(tree, levels, policy, action_counts, responder)
+        reach = np.zeros(len(players))
+        reach[0] = 1.0
+        for nodes in levels:
+            active = nodes[players[nodes] != TERMINAL_NODE]
+            if not active.size:
+                continue
+            kinds = players[active]
+            weight = np.zeros((active.size, width))
+            is_chance = kinds == CHANCE_NODE
+            weight[is_chance] = chance[active[is_chance]]
+            is_opponent = kinds == 1 - responder
+            weight[is_opponent] = policy[information[active[is_opponent]]]
+            is_own = kinds == responder
+            own = active[is_own]
+            weight[np.flatnonzero(is_own), best_action[information[own]]] = 1.0
+            mask = valid[active]
+            reach[children[active][mask]] = (reach[active][:, None] * weight)[mask]
+        own = np.flatnonzero(players == responder)
+        q = value0[children[own, best_action[information[own]]]]
+        gain = sign * reach[own] * (q - value0[own])
+        np.add.at(share, information[own], gain / 2.0)
+    return share

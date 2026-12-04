@@ -5,6 +5,12 @@
 // Run:   ./refine --tree DIR --out OUTDIR [--buckets FILE | --init ira] [--iters 81910] [--epoch0 10]
 //                 [--update alt|sim] [--solver cfr+|dcfr|pcfr+] [--delay 0]
 //                 [--refine none|label|ira] [--tol 1e-3] [--kb 10] [--kh 90] [--lscale 100] [--seed 1]
+//                 [--seconds 0] [--holdout FILE]
+//
+// --seconds S: stop after S seconds of process CPU time (a checkpoint at the last iteration; 0 = no limit).
+// --holdout FILE (one byte per information set, 1 = left out of learning): a held-out information set adds nothing to
+// the regret and average tables (bucket and per information set) and is never drawn into CFR+IRA's samples; it plays its
+// bucket's strategy. Without these options the run is the same as before.
 //
 // Iterations: one iteration updates both players once. alt (default): player 0's half-step, then player 1's, each a
 // full traversal with the current strategies (player 1 already sees player 0's update). sim: one traversal, both
@@ -40,6 +46,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <ctime>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -70,6 +77,8 @@ vector<int32_t> players, info, degree, edges, counts, owner;
 vector<int64_t> start;
 vector<double> prob, util, delta_range;
 int nI = 0;
+vector<uint8_t> held;               // --holdout: 1 = information set left out of learning (empty: none)
+double cpu_now() { timespec ts; clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &ts); return ts.tv_sec + 1e-9 * ts.tv_nsec; }  // as ../pp_aswiss.cpp
 
 enum class Solver { CfrPlus, Dcfr, PcfrPlus };
 Solver solver = Solver::CfrPlus;
@@ -114,6 +123,7 @@ double walk(int h, double p0, double p1, double pc, int upd) {
         node += s[a] * v[a];
     }
     if (upd >= 0 && upd != pl) return node;
+    if (!held.empty() && held[I]) return node;  // --holdout: no regrets, averages or samples
     const double sign = pl == 0 ? 1.0 : -1.0, cf = (pl == 0 ? p1 : p0) * pc, own = pl == 0 ? p0 : p1;
     const size_t bo = (size_t)b * W, io = (size_t)I * W;
     const int hs = hslot[I], bs = bslot[I];
@@ -174,17 +184,26 @@ void split_bucket(int b, const vector<vector<int>>& groups) {
 vector<int> sample_sets(int pl, int k, mt19937_64& rng) {
     vector<pair<double, int>> keyed;
     uniform_real_distribution<double> u(0.0, 1.0);
+    auto eligible = [](int b) {  // --holdout: held-out members are never drawn
+        if (held.empty()) return members[b];
+        vector<int> m;
+        for (int I : members[b]) if (!held[I]) m.push_back(I);
+        return m;
+    };
     for (int b = 0; b < (int)bowner.size(); ++b)
-        if ((pl < 0 || bowner[b] == pl) && members[b].size() >= 2)
-            keyed.push_back({-log(1.0 - u(rng)) / (double)members[b].size(), b});
+        if ((pl < 0 || bowner[b] == pl) && members[b].size() >= 2) {
+            const size_t n = held.empty() ? members[b].size() : eligible(b).size();
+            if (n > 0) keyed.push_back({-log(1.0 - u(rng)) / (double)n, b});
+        }
     sort(keyed.begin(), keyed.end());
     vector<int> out;
     for (const auto& [key, b] : keyed) {
         if ((int)out.size() >= k) break;
         const int room = k - (int)out.size();
-        if ((int)members[b].size() <= room) out.insert(out.end(), members[b].begin(), members[b].end());
+        const vector<int> el = eligible(b);
+        if ((int)el.size() <= room) out.insert(out.end(), el.begin(), el.end());
         else {
-            vector<int> m = members[b];
+            vector<int> m = el;
             shuffle(m.begin(), m.end(), rng);
             out.insert(out.end(), m.begin(), m.begin() + room);
         }
@@ -243,7 +262,7 @@ vector<int> ira_init() {
 int main(int argc, char** argv) {
     map<string, string> o{{"--iters", "81910"}, {"--epoch0", "10"}, {"--update", "alt"}, {"--solver", "cfr+"},
                           {"--delay", "0"}, {"--refine", "none"}, {"--tol", "1e-3"}, {"--kb", "10"}, {"--kh", "90"},
-                          {"--lscale", "100"}, {"--seed", "1"}};
+                          {"--lscale", "100"}, {"--seed", "1"}, {"--seconds", "0"}, {"--holdout", ""}};
     for (int i = 1; i + 1 < argc; i += 2) {
         if (string(argv[i]) != "--tree" && string(argv[i]) != "--out" && string(argv[i]) != "--buckets" &&
             string(argv[i]) != "--init" && !o.count(argv[i]))
@@ -257,6 +276,11 @@ int main(int argc, char** argv) {
     util = load<double>(dir + "/util.bin"); counts = load<int32_t>(dir + "/counts.bin");
     owner = load<int32_t>(dir + "/owner.bin"); delta_range = load<double>(dir + "/delta.bin");
     nI = (int)counts.size();
+    if (!o["--holdout"].empty()) {
+        held = load<uint8_t>(o["--holdout"]);
+        if ((int)held.size() != nI) throw runtime_error("--holdout: " + to_string(held.size()) + " bytes, the tree has " + to_string(nI) + " information sets");
+    }
+    const double budget = stod(o["--seconds"]);
     const string s = o["--solver"], up = o["--update"], ref = o["--refine"];
     solver = s == "cfr+" ? Solver::CfrPlus : s == "dcfr" ? Solver::Dcfr : s == "pcfr+" ? Solver::PcfrPlus
              : throw runtime_error("--solver must be cfr+, dcfr or pcfr+");
@@ -264,7 +288,8 @@ int main(int argc, char** argv) {
     if (ref != "none" && ref != "label" && ref != "ira") throw runtime_error("--refine must be none, label or ira");
     if (ref == "ira" && (up != "alt" || solver != Solver::CfrPlus)) throw runtime_error("--refine ira needs --update alt --solver cfr+");
     delay = stoll(o["--delay"]);
-    const long long T = stoll(o["--iters"]), L0 = stoll(o["--epoch0"]);
+    long long T = stoll(o["--iters"]);
+    const long long L0 = stoll(o["--epoch0"]);
     const double tol = stod(o["--tol"]), lscale = stod(o["--lscale"]);
     const int kb = stoi(o["--kb"]), kh = stoi(o["--kh"]);
     mt19937_64 rng(stoull(o["--seed"]));
@@ -379,6 +404,7 @@ int main(int argc, char** argv) {
                 }
             }
         }
+        if (budget > 0 && cpu_now() >= budget) T = it;  // --seconds (process CPU time): this is the last iteration
         if (it != epoch_end && it != T) continue;
         // checkpoint
         save(out + "/policy_bucket_" + to_string(k) + ".bin", lifted_average());

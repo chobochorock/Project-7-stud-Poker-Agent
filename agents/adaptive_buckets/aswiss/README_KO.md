@@ -724,3 +724,61 @@ python agents/adaptive_buckets/aswiss/plot_lbr_check.py OUT.jsonl results_lbr_ch
 - **분할의 정보원 차이:** ASWISS 분할은 그 실행 자신의 샘플 regret으로 정한다. k-means는 카드 특징만 쓴다. 평가 조건(트리, 평가기, checkpoint, 시작 seed)을 맞춰도 이 차이는 남는다. 샘플 경로는 전략이 달라지는 순간부터 실행마다 갈라진다.
 - **마지막 epoch 제외:** 마지막 1만 반복짜리 짧은 epoch는 모든 곡선에서 뺐다. 분할 직후 자식의 평균이 거의 비어 있어서 bucket 평균 값이 왜곡된다.
 - **메모리 절감 아님:** 추적을 p = 1로 했으므로 학습 메모리 절감을 보인 결과가 아니다. 일부만 추적(p < 1)하는 버전은 아직 만들지 않았다.
+
+## 정보집합 일부를 학습에서 뺀 일반화 실험 (`holdout_pilot.py`, 2026-12-04 설계)
+
+사용자 요청: "작은 게임에서 일부로 몇몇 정보집합을 학습에 포함시키지 않도록 하는 방법을 사용해 보아야겠다. 그래야 일반화 전략이 얼마나 잘 적용되는지를 확인할 수 있을테니까. 물론 여러개의 시드로 학습하고 검증해서 그 exploitability의 평균을 재야겠지."
+
+사용자 결정(2026-12-04):
+- 정보집합 일부를 뺀다. 게임 분포는 그대로 둔다.
+- 비율은 10%, 25%, 50%이고, 0%(빼지 않음)를 기준선으로 함께 돌린다.
+- seed는 5개이고, seed마다 빼는 집합도 다르다.
+- 비교군은 순수 ASWISS(`pure_a`), k-means 고정 추상화, CFR+IRA다.
+
+**재는 것.** 학습 중 방문하지 않은 정보집합에 다른 정보집합으로 배운 bucket 전략을 줬을 때 얼마나 맞는가. 빠진 정보집합이 전략을 받는 방법은 비교군마다 다르다.
+- `pure_a`: 재생 라벨(저장한 반복 전략으로 판정 때 후회를 다시 계산해 매기는 라벨)로 bucket을 받는다.
+- `kmeans_a`: 카드 특징의 군집으로 bucket을 받는다.
+- `cfr_ira`: 처음 추상 정보집합에 남거나, 휴리스틱 갱신에서 뽑히지 않은 멤버로서 가장 큰 무리를 따라간다(원문 규칙).
+
+**빼는 방법 (학습기 옵션 `--holdout FILE`, 정보집합마다 1바이트, 1 = 뺌).**
+- `pp_aswiss.cpp`(`--mode pure`만): 빠진 정보집합에서는 후회, 평균, 방문 수, 멤버 표본을 쌓지 않는다. traverser가 닿으면 bucket 전략으로 행동 하나를 뽑아 내려간다. 그 노드의 값의 불편 추정이라 위쪽의 후회 추정은 그대로 불편이다.
+- `compare/refine.cpp`: 빠진 정보집합에서는 후회와 평균(bucket, 정보집합별)을 쌓지 않는다. CFR+IRA의 휴리스틱 표본($k_h$)과 후회 상한 감시 표본($k_b$)에도 뽑히지 않는다. 값은 전체 순회로 그대로 계산한다. CPU 예산 옵션 `--seconds`도 더했다.
+- `eval.py TREE RUN HOLDOUT`: 평균 정책과 현재 정책의 exploitability를 빠진 몫과 학습한 몫으로 나눈 네 열을 더한다. 나누는 식은 성능 차이 항등식 $\mathrm{NashConv}=\sum_i\sum_I\pi_i^{\beta_i}(I)\,r^\sigma(I,\beta_i(I))$이다(`tree_best_response.exploitability_by_information_set`). 정보집합 하나의 몫은 음수일 수 있고, 합은 정확히 exploitability다.
+
+**확인한 것 (2026-12-04, 이 컨테이너).**
+- 옵션을 주지 않거나 모두 0인 마스크를 주면 두 학습기 모두 이전과 정책 파일, 분할 기록, 로그(시간 열 제외)가 바이트 단위로 같다. `pp_aswiss` pure_a 30만 반복, `refine` CFR+IRA 70반복으로 확인했다.
+- 추상화 없는 학습(정보집합마다 표 하나)에서 25%를 빼면, 빠진 정보집합은 평균 정책과 현재 정책이 모두 정확히 균등이다(한 번도 갱신되지 않음). 두 학습기에서 같다.
+- CFR+IRA에서 빠진 정보집합은 감시 표본에 뽑히지 않아 혼자 떨어져 나오지 않는다.
+- 분해의 합이 기존 `exploitability()`와 $4\times10^{-16}$ 안에서 같다(정책 7개).
+- 실행기를 작게 끝까지 돌렸다(CPU 4초, seed 1–2, 0%와 25%, 세 비교군, 12개). 학습, 평가, 정리, 표, 그림이 모두 동작했다.
+- 같은 seed의 k-means 실행 셋이 지도를 동시에 만들어도 깨지지 않는다(임시 파일에 쓰고 이름을 바꾼다).
+- `--stop` 뒤 인자 없는 `--start`가 저장된 계획(`plan.json`)으로 이어 가고, 남은 실행을 끝냈다.
+
+**내가 정한 것.**
+1. 빼는 집합: seed $s$마다 정보집합의 무작위 순열 하나(난수 seed $20261204+s$)를 만들고 앞의 $\mathrm{round}(fN)$개를 뺀다. 그래서 같은 seed에서 10% ⊂ 25% ⊂ 50%이고, 같은 seed의 모든 비교군이 같은 집합을 뺀다. 두 플레이어의 정보집합을 구별하지 않고 균등하게 뽑는다.
+2. 예산: 비교군마다 CPU 900초, 한 스레드, 동시에 4개.
+3. `kmeans_a`의 bucket 수: 시점 칸마다 같은 seed의 `pure_a` 0% 실행의 최종 bucket 수에 맞춘다(`kmeans.py`). 그래서 한 seed의 모든 비율이 같은 k-means 지도를 쓴다. 카드 특징의 서로 다른 행 수가 상한이라 그보다 적을 수 있다(위 "비교 조건과 남은 차이" 절).
+4. `cfr_ira`: B10H90($k_b=10$, $k_h=90$), 첫 epoch 10반복이다(`compare/run_compare.sh`의 설정).
+5. 지표: CPU 예산 끝의 마지막 행에서 잰다. 평균 정책(bucket 평균)과 현재 정책을 따로 낸다. 비율은 같은 seed의 같은 비교군 0% 대비, 그리고 같은 seed와 비율의 `kmeans_a` 대비다.
+6. `cfr_ira`의 정보집합별 평균(`policy_true`)은 빠진 정보집합에서 쌓지 않으므로 그곳에서 균등이다. 일반화가 없을 때의 값이라 주 지표로 쓰지 않는다.
+7. 디스크: 평가가 끝나면 마지막 행의 정책 파일만 남기고 `state.bin`을 지운다. 모두 남기려면 `--keep-policies`를 준다.
+
+**실행 (노트북, 저장소 루트).** 필요한 것은 Python 3, numpy, matplotlib, g++이다.
+```powershell
+python agents\adaptive_buckets\aswiss\holdout_pilot.py ..\holdout_runs --start
+python agents\adaptive_buckets\aswiss\holdout_pilot.py ..\holdout_runs --status --watch 60
+python agents\adaptive_buckets\aswiss\holdout_pilot.py ..\holdout_runs --table
+python agents\adaptive_buckets\aswiss\holdout_pilot.py ..\holdout_runs --stop
+```
+- `--start`는 뒤에서 도는 스케줄러 하나를 띄우고 바로 돌아온다. 창을 닫아도 계속 돈다. 처음 시작할 때 트리를 내보내고 두 학습기를 빌드한다.
+- 처음 `--start`의 계획은 `plan.json`에 저장된다. 다음 `--start`는 인자를 주지 않으면 그 계획을 잇고, 준 인자만 바꾼다.
+- 실행 ID는 `ho_<비교군>_f<비율>_s<seed>`다(예: `ho_pure_a_f25_s3`). 폴더는 `..\holdout_runs\runs\<ID>`다.
+- 멈춘 뒤 같은 `--start`를 다시 하면 끝난 실행은 건너뛴다. `pp_aswiss` 실행은 체크포인트에서 잇고, CFR+IRA 실행은 처음부터 다시 한다.
+- 실행 60개다. 학습만 60 × 900초 / 4 ≈ 3.8시간이고, 평가가 더해진다.
+- 메모리와 디스크: `pure_a` 실행 하나가 500초 근처에서 최대 상주 메모리 약 0.6GB였다(이 컨테이너). 4개를 함께 돌리면 3–4GB로 본다. 평가 전에는 실행 폴더가 0.6GB 안팎까지 커졌다가 평가 뒤 정리된다. 메모리가 모자라면 `--workers 2`로 시작한다.
+- `--table`은 `holdout_table.md`와 `holdout.png`를 만든다. 결과를 넘겨줄 때는 이 두 파일과 `runs\*\exploitability.csv`, `runs\*\log.csv`면 된다.
+
+**한계.**
+- `pure_a`와 `kmeans_a`는 같은 학습기(외부 샘플링 MCCFR)다. `cfr_ira`는 전체 순회 CFR+다. 그래서 `cfr_ira`는 비교군끼리의 값이 아니라 자기 0% 대비 비율로 본다.
+- CPU 예산이라 노트북의 코어 속도에 따라 반복 수가 달라진다. 같은 노트북의 비교군끼리는 같은 조건이다.
+- 결과는 이 절에 이어 적는다.

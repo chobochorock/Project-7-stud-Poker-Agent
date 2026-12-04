@@ -1022,6 +1022,9 @@ python tree_pilot.py BINARY OUT_DIR --status | --table | --stop
 | `ppmix_avg_root` (기존) | 기존 pp | 판정 시점 방향 라벨 | 재시작 | 2배마다, 끝까지 | 0.034 | 약 2.1만 |
 | `kmeans_a` (기존) | k-means 고정 분할 | – | – | – | 0.342 | 약 1만 |
 | `mccfr` (기존) | 추상화 없음 | – | – | – | 0.0022 | 51,114 |
+| `ho_pure_a_f<p>` | `pure_a`에서 정보집합 p%를 학습에서 뺌(`aswiss/holdout_pilot.py`, `aswiss/README_KO.md` 마지막 절; p = 0, 10, 25, 50; seed 1–5) | 판정 시점 방향 라벨(규칙 a) | 재시작 | 2배마다, 끝까지 | 결과 대기 | – |
+| `ho_kmeans_a_f<p>` | k-means 고정 분할, p% 뺌. K는 같은 seed `ho_pure_a_f0`의 최종 bucket 수 | – | – | – | 결과 대기 | – |
+| `ho_cfr_ira_f<p>` | CFR+IRA B10H90(전체 순회 CFR+, `aswiss/compare/refine.cpp`), p% 뺌 | 원문 휴리스틱 갱신과 후회 상한 갱신 | 재시작 | 원문 | 결과 대기 | – |
 
 7-stud `runs_fair` 비교군(실행 이름 `pp_<ID>_s1`, `run_100m.ps1`/`.sh`): `ppfast_rt`(19.10), `ppfast_hid`, `ppfast_hid_r100`(22.4), `ppfast_hid_inh`(22.7), `ppfast_hid_inh_r100`, `ppfast_hid_inh_r100_ts`, `ppfast_hid_inh_r100_ret`(22.10), `ppfast_hid_inh_r100_tr`, `ppfast_hid_inh_r100_ret_tr`(22.11), `ppfast_hid_inh_r100_ret_rw`(22.15), `pphist_freedman_rt`(22.16, mini-stud `pphist_freedman_rt`를 옮긴 것).
 

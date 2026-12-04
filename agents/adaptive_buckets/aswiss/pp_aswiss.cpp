@@ -176,6 +176,7 @@ inline bool chance_ch(int ch) { return ch <= 4; }
 enum { PC = 0, UM, UO, UC, HO, AM, PM, PO };
 
 // ======================= options =======================
+vector<uint8_t> held;  // --holdout FILE: one byte per information set, 1 = left out of learning (empty: none)
 bool pp_mode = true, split_on = true, measure = false, eager = false, leaf_cache_on = true, pend_cache_on = true, memo_on = true, table_on = true;
 int members_cap = 64, m_samples = 16, min_leaf = 1, kmax = KMAX, rows_per_octave = 2, esd_min_n = 5;
 double zthr = 2.0, inherit_r = 0, inherit_s = 0, prior_ratio = 0;
@@ -712,6 +713,17 @@ double es(int h, int p) {
     const int I = info[h], b = train_bucket(I);
     double s[W];
     strategy(b, d, s);
+    if (!held.empty() && held[I]) {  // --holdout: no regrets, averages, visits or member samples here; one action is drawn
+        double x = uniform_real_distribution<double>(0, 1)(rng), acc = 0;  // from the bucket's strategy (an unbiased
+        int k = 0;                                                       // estimate of the node's value either way)
+        for (; k < d - 1; ++k) { acc += s[k]; if (x < acc) break; }
+        if (pl != p) return es(edges[e + k], p);
+        const double reach = own_reach;
+        own_reach = reach * s[k];
+        const double v = es(edges[e + k], p);
+        own_reach = reach;
+        return v;
+    }
     if (pl == p) {
         double v[W], node = 0;
         const double reach = own_reach;
@@ -1544,7 +1556,7 @@ int main(int argc, char** argv) try {
                             {"--split-plan", "alternate"}, {"--prior-eligible", "share"}, {"--prior-visits", "0"},
                             {"--div-ref", "rest"}, {"--reset-moved-only", "0"}, {"--post-from-leaves", "0"},
                             {"--hid-bound", "normal"}, {"--hid-delta", "0.1"}, {"--hid-eps", "0"}, {"--hid-range", "0"},
-                            {"--gate-noise", "none"}, {"--inherit-candidate", "0"}, {"--prior-leaf-ratio", "0"}, {"--start-cells", "constraint"}, {"--post-bound", "same"}, {"--post-eps", "-1"}, {"--post-eps-unit", "visit"}, {"--gate-reach", "0"}};
+                            {"--gate-noise", "none"}, {"--inherit-candidate", "0"}, {"--prior-leaf-ratio", "0"}, {"--start-cells", "constraint"}, {"--post-bound", "same"}, {"--post-eps", "-1"}, {"--post-eps-unit", "visit"}, {"--gate-reach", "0"}, {"--holdout", ""}};
     for (int i = 1; i + 1 < argc; i += 2) {
         const string k = argv[i];
         if (!opt.count(k) && k != "--tree" && k != "--out") throw runtime_error("unknown option " + k);
@@ -1666,6 +1678,11 @@ int main(int argc, char** argv) try {
     constraint_of = load<int32_t>(dir + "/constraint.bin"); seat_of = load<int32_t>(dir + "/seat.bin");
     obs = load<int32_t>(dir + "/obs.bin"); obs_start = load<int64_t>(dir + "/obs_start.bin");
     nI = (int)counts.size(); N = (int)players.size();
+    if (!opt["--holdout"].empty()) {
+        held = load<uint8_t>(opt["--holdout"]);
+        if ((int)held.size() != nI) throw runtime_error("--holdout: " + to_string(held.size()) + " bytes, the tree has " + to_string(nI) + " information sets");
+        if (!(opt["--mode"] == "pure")) throw runtime_error("--holdout is implemented for --mode pure only");
+    }
     if ((int)constraint_of.size() != nI || (int)obs_start.size() != nI + 1) throw runtime_error("export_obs.py files do not match the tree");
     {   // card symbols from obs_meta.json (a list of ints after "card_symbols")
         ifstream mf(dir + "/obs_meta.json"); string s((istreambuf_iterator<char>(mf)), {});
@@ -1780,7 +1797,7 @@ int main(int argc, char** argv) try {
             !(k == "--hid-eps" && v == "0") && !(k == "--hid-range" && v == "0") && !(k == "--gate-noise" && v == "none") &&
             !(k == "--inherit-candidate" && v == "0") && !(k == "--prior-leaf-ratio" && v == "0") && !(k == "--start-cells" && v == "constraint") && !(k == "--post-bound" && v == "same") &&
             !(k == "--post-eps" && v == "-1") && !(k == "--post-eps-unit" && v == "visit") &&
-            !(k == "--gate-reach" && v == "0"))  // defaults of later options: old runs resume
+            !(k == "--gate-reach" && v == "0") && !(k == "--holdout" && v.empty()))  // defaults of later options: old runs resume
             cfg << ";" << k << "=" << v;
     filesystem::create_directories(out);
     const string state_path = out + "/state.bin", log_path = out + "/log.csv", ev_path = out + "/events.csv",
